@@ -144,6 +144,7 @@ export default function App() {
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null)
   const audioChunksRef = useRef<Blob[]>([])
+  const activeAudioRef = useRef<HTMLAudioElement | null>(null)
   const qrCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const lastQrRef = useRef<string | null>(null)
   const chatEndRef = useRef<HTMLDivElement | null>(null)
@@ -224,9 +225,28 @@ export default function App() {
     return points
   }, [expensesData])
 
+  const stopAllAudio = () => {
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel()
+    }
+    if (activeAudioRef.current) {
+      activeAudioRef.current.pause()
+      activeAudioRef.current.currentTime = 0
+      activeAudioRef.current = null
+    }
+  }
+
+  const toggleMute = () => {
+    setSpeakAloud(prev => {
+      const next = !prev
+      if (!next) stopAllAudio()
+      return next
+    })
+  }
+
   const speakWithBrowser = (text: string) => {
     if (!('speechSynthesis' in window)) return
-    window.speechSynthesis.cancel()
+    stopAllAudio()
     const clean = text.replace(/https?:\/\/\S+/g, '').replace(/[*_`~]/g, '')
     const utter = new SpeechSynthesisUtterance(clean)
     utter.rate = 0.95
@@ -299,7 +319,9 @@ export default function App() {
         setMessages(prev => [...prev, { role: 'bot', text: replyText }])
 
         if (data.audioBase64 && speakAloud) {
+          stopAllAudio()
           const audio = new Audio(`data:${data.audioMimeType || 'audio/wav'};base64,${data.audioBase64}`)
+          activeAudioRef.current = audio
           void audio.play()
         } else if (speakAloud && !data.paused) {
           speakWithBrowser(replyText)
@@ -720,14 +742,20 @@ export default function App() {
               </div>
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => setSpeakAloud(s => !s)}
+                  onClick={toggleMute}
                   className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs ${
                     speakAloud ? 'border-[#16a34a] text-[#16a34a]' : 'border-[var(--border)] text-[var(--muted-foreground)]'
                   }`}
                 >
                   <Volume2 className="h-3.5 w-3.5" /> {speakAloud ? 'Audio On' : 'Muted'}
                 </button>
-                <button onClick={() => setDrawerOpen(false)} className="rounded-md p-1 hover:bg-[var(--muted)]">
+                <button
+                  onClick={() => {
+                    stopAllAudio()
+                    setDrawerOpen(false)
+                  }}
+                  className="rounded-md p-1 hover:bg-[var(--muted)]"
+                >
                   <X className="h-4 w-4" />
                 </button>
               </div>
