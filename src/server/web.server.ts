@@ -4,6 +4,7 @@ import path from 'node:path'
 import type { Logger } from 'pino'
 import { AppDatabase } from '../db/database'
 import { MessageHandler } from '../handlers/message.handler'
+import type { MetaWhatsAppService } from '../services/meta-whatsapp.service'
 import type { VoiceService } from '../services/voice.service'
 import type { WhatsAppStatus } from '../services/whatsapp.service'
 
@@ -12,6 +13,7 @@ export interface WebServerDeps {
   db: AppDatabase
   messageHandler: MessageHandler
   voiceService?: VoiceService
+  metaWhatsApp?: MetaWhatsAppService
   getWhatsAppStatus: () => WhatsAppStatus
   reconnectWhatsApp?: () => Promise<void>
   botMode: 'all' | 'mention'
@@ -49,6 +51,43 @@ export class WebServer {
     const method = req.method || 'GET'
 
     try {
+      if (url.pathname === '/webhook') {
+        if (!this.deps.metaWhatsApp) {
+          this.sendJson(res, 404, { error: 'Meta WhatsApp webhook is not enabled' })
+          return
+        }
+        if (method === 'GET') {
+          const challenge = this.deps.metaWhatsApp.verifyWebhookChallenge(
+            url.searchParams.get('hub.mode'),
+            url.searchParams.get('hub.verify_token'),
+            url.searchParams.get('hub.challenge')
+          )
+          if (!challenge) {
+            this.sendJson(res, 403, { error: 'Invalid webhook verification token' })
+            return
+          }
+          res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' })
+          res.end(challenge)
+          return
+        }
+        if (method === 'POST') {
+          const rawBuf = await this.readRawBody(req, 500_000)
+          const sigHeader = req.headers['x-hub-signature-256']
+          const sig = Array.isArray(sigHeader) ? sigHeader[0] : sigHeader
+          if (!this.deps.metaWhatsApp.verifySignature(rawBuf, sig)) {
+            this.sendJson(res, 401, { error: 'Invalid webhook signature' })
+            return
+          }
+          const payload = JSON.parse(rawBuf.toString('utf-8')) as Record<string, unknown>
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({ ok: true }))
+          void this.deps.metaWhatsApp.handleWebhookPayload(payload).catch((err) => {
+            this.deps.logger.error({ err }, 'Failed to process Meta webhook payload')
+          })
+          return
+        }
+      }
+
       if (method === 'GET' && !url.pathname.startsWith('/api/')) {
         const safeRel = url.pathname === '/' ? 'index.html' : url.pathname.replace(/^\/+/, '')
         const filePath = path.resolve(this.publicDir, safeRel)
@@ -307,6 +346,23 @@ export class WebServer {
   private sendJson(res: http.ServerResponse, status: number, data: unknown): void {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
     res.end(JSON.stringify(data))
+  }
+
+  private readRawBody(req: http.IncomingMessage, maxBytes = 100_000): Promise<Buffer> {
+    return new Promise((resolve, reject) => {
+      const chunks: Buffer[] = []
+      let total = 0
+      req.on('data', (chunk: Buffer) => {
+        total += chunk.length
+        if (total > maxBytes) {
+          reject(new Error('Payload too large'))
+          return
+        }
+        chunks.push(chunk)
+      })
+      req.on('end', () => resolve(Buffer.concat(chunks)))
+      req.on('error', reject)
+    })
   }
 
   private readJsonBody(req: http.IncomingMessage, maxBytes = 100_000): Promise<Record<string, unknown>> {

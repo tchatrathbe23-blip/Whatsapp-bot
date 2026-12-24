@@ -6,10 +6,11 @@ import { WebServer } from './server/web.server'
 import { CareService } from './services/care.service'
 import { ExpenseService } from './services/expense.service'
 import { GroqService } from './services/groq.service'
+import { MetaWhatsAppService } from './services/meta-whatsapp.service'
 import { NotesService } from './services/notes.service'
 import { ReminderService } from './services/reminder.service'
 import { VoiceService } from './services/voice.service'
-import { WhatsAppService } from './services/whatsapp.service'
+import { InboundMessage, WhatsAppService } from './services/whatsapp.service'
 import { openBrowserOnce } from './utils/browser'
 
 async function main(): Promise<void> {
@@ -23,8 +24,10 @@ async function main(): Promise<void> {
   const groqService = new GroqService(env.GROQ_API_KEY, env.GROQ_MODEL, env.DEFAULT_TIMEZONE)
   const voiceService = new VoiceService(env.GROQ_API_KEY, logger)
 
-  let whatsapp!: WhatsAppService
-  const careService = new CareService(db, (chatId, text) => whatsapp.sendText(chatId, text))
+  let sendWhatsAppText!: (chatId: string, text: string) => Promise<void>
+  let sendWhatsAppVoice!: (chatId: string, audio: Buffer, mimeType?: string) => Promise<void>
+
+  const careService = new CareService(db, (chatId, text) => sendWhatsAppText(chatId, text))
 
   const messageHandler = new MessageHandler(
     db,
@@ -42,46 +45,71 @@ async function main(): Promise<void> {
     }
   )
 
-  whatsapp = new WhatsAppService(
-    env.AUTH_DIR,
-    logger,
-    async ({ chatId, text, audioBuffer, audioMimeType }) => {
-      let inputText = text
-      const isVoiceNote = Boolean(audioBuffer)
+  const handleInbound = async ({ chatId, text, audioBuffer, audioMimeType }: InboundMessage) => {
+    let inputText = text
+    const isVoiceNote = Boolean(audioBuffer)
 
-      if (audioBuffer) {
-        const transcript = await voiceService.transcribe(audioBuffer, 'voice.ogg', audioMimeType || 'audio/ogg')
-        if (!transcript) {
-          await whatsapp.sendText(chatId, 'Sorry, I could not hear that clearly. Please try speaking again.')
-          return
-        }
-        logger.info({ chatId, transcript }, 'Transcribed WhatsApp voice note')
-        inputText = transcript
+    if (audioBuffer) {
+      const transcript = await voiceService.transcribe(audioBuffer, 'voice.ogg', audioMimeType || 'audio/ogg')
+      if (!transcript) {
+        await sendWhatsAppText(chatId, 'Sorry, I could not hear that clearly. Please try speaking again.')
+        return
       }
+      logger.info({ chatId, transcript }, 'Transcribed WhatsApp voice note')
+      inputText = transcript
+    }
 
-      if (!inputText) return
+    if (!inputText) return
 
-      const reply = await messageHandler.handle(chatId, inputText)
-      if (reply !== null) {
-        await whatsapp.sendText(chatId, reply)
-        if (isVoiceNote) {
-          const speech = await voiceService.synthesize(reply)
-          if (speech) {
-            await whatsapp.sendVoiceNote(chatId, speech.buffer, speech.mimeType)
-          }
+    const reply = await messageHandler.handle(chatId, inputText)
+    if (reply !== null) {
+      await sendWhatsAppText(chatId, reply)
+      if (isVoiceNote) {
+        const speech = await voiceService.synthesize(reply)
+        if (speech) {
+          await sendWhatsAppVoice(chatId, speech.buffer, speech.mimeType)
         }
-      }
-    },
-    async ({ chatId, text }) => {
-      if (text) {
-        messageHandler.handleOwnerActivity(chatId, text)
       }
     }
-  )
+  }
+
+  let baileys: WhatsAppService | undefined
+  let meta: MetaWhatsAppService | undefined
+
+  if (env.WHATSAPP_PROVIDER === 'meta') {
+    if (!env.META_ACCESS_TOKEN || !env.META_PHONE_NUMBER_ID) {
+      throw new Error('META_ACCESS_TOKEN and META_PHONE_NUMBER_ID are required when WHATSAPP_PROVIDER=meta')
+    }
+    meta = new MetaWhatsAppService(
+      {
+        accessToken: env.META_ACCESS_TOKEN,
+        phoneNumberId: env.META_PHONE_NUMBER_ID,
+        verifyToken: env.META_VERIFY_TOKEN,
+        appSecret: env.META_APP_SECRET
+      },
+      logger,
+      handleInbound
+    )
+    sendWhatsAppText = (chatId, text) => meta!.sendText(chatId, text)
+    sendWhatsAppVoice = (chatId, audio, mimeType) => meta!.sendVoiceNote(chatId, audio, mimeType)
+  } else {
+    baileys = new WhatsAppService(
+      env.AUTH_DIR,
+      logger,
+      handleInbound,
+      async ({ chatId, text }) => {
+        if (text) {
+          messageHandler.handleOwnerActivity(chatId, text)
+        }
+      }
+    )
+    sendWhatsAppText = (chatId, text) => baileys!.sendText(chatId, text)
+    sendWhatsAppVoice = (chatId, audio, mimeType) => baileys!.sendVoiceNote(chatId, audio, mimeType)
+  }
 
   const scheduler = new ReminderScheduler(
     reminderService,
-    (chatId, text) => whatsapp.sendText(chatId, text),
+    (chatId, text) => sendWhatsAppText(chatId, text),
     logger
   )
 
@@ -90,11 +118,16 @@ async function main(): Promise<void> {
     db,
     messageHandler,
     voiceService,
-    getWhatsAppStatus: () =>
-      env.WHATSAPP_ENABLED
-        ? whatsapp.getStatus()
-        : { state: 'closed', qr: null, phoneNumber: null },
-    reconnectWhatsApp: env.WHATSAPP_ENABLED ? () => whatsapp.resetAndReconnect() : undefined,
+    metaWhatsApp: meta,
+    getWhatsAppStatus: () => {
+      if (meta) return meta.getStatus()
+      if (env.WHATSAPP_ENABLED && baileys) return baileys.getStatus()
+      return { state: 'closed', qr: null, phoneNumber: null }
+    },
+    reconnectWhatsApp:
+      env.WHATSAPP_PROVIDER === 'baileys' && env.WHATSAPP_ENABLED && baileys
+        ? () => baileys!.resetAndReconnect()
+        : undefined,
     botMode: env.BOT_MODE,
     autoPauseMinutes: env.AUTO_PAUSE_MINUTES,
     logger
@@ -104,8 +137,10 @@ async function main(): Promise<void> {
   if (env.OPEN_BROWSER) {
     openBrowserOnce(`http://localhost:${env.PORT}`)
   }
-  if (env.WHATSAPP_ENABLED) {
-    await whatsapp.start()
+  if (env.WHATSAPP_PROVIDER === 'meta') {
+    logger.info('WhatsApp provider: Meta Cloud API (webhook at /webhook)')
+  } else if (env.WHATSAPP_ENABLED && baileys) {
+    await baileys.start()
   } else {
     logger.info('WHATSAPP_ENABLED=false — running in Web Voice Demo mode without WhatsApp socket')
   }
@@ -115,7 +150,7 @@ async function main(): Promise<void> {
     logger.info({ signal }, 'Shutting down gracefully...')
     scheduler.stop()
     webServer.stop()
-    whatsapp.stop()
+    baileys?.stop()
     db.close()
     process.exit(0)
   }

@@ -16,6 +16,11 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   OPEN_BROWSER: z.string().default('true').transform(v => v.toLowerCase() === 'true'),
   WHATSAPP_ENABLED: z.string().default('true').transform(v => v.toLowerCase() === 'true'),
+  WHATSAPP_PROVIDER: z.enum(['baileys', 'meta']).default('baileys'),
+  META_ACCESS_TOKEN: z.string().optional(),
+  META_PHONE_NUMBER_ID: z.string().optional(),
+  META_VERIFY_TOKEN: z.string().default('whatsapp_verify_token'),
+  META_APP_SECRET: z.string().optional(),
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(15),
   LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal']).default('info')
 })
