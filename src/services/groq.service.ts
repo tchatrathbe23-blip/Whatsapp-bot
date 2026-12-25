@@ -403,11 +403,33 @@ export class GroqService {
     const followUp = await this.client.chat.completions.create({
       model: this.model,
       messages,
+      tools: ASSISTANT_TOOLS,
+      tool_choice: 'auto',
       temperature: 0.3,
       max_tokens: 512
     })
 
-    return followUp.choices[0]?.message?.content?.trim() || 'Done!'
+    const followUpChoice = followUp.choices[0]?.message
+    if (followUpChoice?.tool_calls && followUpChoice.tool_calls.length > 0) {
+      messages.push(followUpChoice)
+      for (const tc of followUpChoice.tool_calls) {
+        const result = await this.executeToolCall(tc.function.name, tc.function.arguments, toolsCtx)
+        messages.push({
+          role: 'tool',
+          tool_call_id: tc.id,
+          content: JSON.stringify(result)
+        })
+      }
+      const finalRes = await this.client.chat.completions.create({
+        model: this.model,
+        messages,
+        temperature: 0.3,
+        max_tokens: 512
+      })
+      return finalRes.choices[0]?.message?.content?.trim() || 'Done!'
+    }
+
+    return followUpChoice?.content?.trim() || 'Done!'
   }
 
   private async executeToolCall(
