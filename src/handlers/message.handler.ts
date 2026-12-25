@@ -135,10 +135,20 @@ export class MessageHandler {
     const toolsCtx: ToolExecutionContext = {
       createReminder: async (desc, remindAtIso) => {
         const created = this.reminders.createReminder(chatId, desc, remindAtIso)
+        const start = new Date(created.remindAt)
+        const end = new Date(start.getTime() + 30 * 60_000)
+        const fmt = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z')
+        const calParams = new URLSearchParams({
+          action: 'TEMPLATE',
+          text: created.text,
+          dates: `${fmt(start)}/${fmt(end)}`,
+          details: 'Scheduled via WhatsApp Assistant'
+        })
         return {
           id: created.id,
           text: created.text,
-          formattedTime: this.reminders.formatDate(created.remindAt)
+          formattedTime: this.reminders.formatDate(created.remindAt),
+          googleCalendarUrl: `https://calendar.google.com/calendar/render?${calParams.toString()}`
         }
       },
       listReminders: async () => {
