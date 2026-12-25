@@ -403,69 +403,48 @@ export class GroqService {
       { role: 'user', content: userMessage }
     ]
 
-    const firstResponse = await this.client.chat.completions.create({
-      model: this.model,
-      messages,
-      tools: ASSISTANT_TOOLS,
-      tool_choice: 'auto',
-      temperature: 0.3,
-      max_tokens: 512
-    })
-
-    const choice = firstResponse.choices[0]?.message
-    if (!choice) {
-      return 'Sorry, I could not generate a response right now.'
-    }
-
-    if (!choice.tool_calls || choice.tool_calls.length === 0) {
-      return choice.content?.trim() || 'Done!'
-    }
-
-    messages.push(choice)
-
-    for (const toolCall of choice.tool_calls) {
-      const result = await this.executeToolCall(
-        toolCall.function.name,
-        toolCall.function.arguments,
-        toolsCtx
-      )
-      messages.push({
-        role: 'tool',
-        tool_call_id: toolCall.id,
-        content: JSON.stringify(result)
-      })
-    }
-
-    const followUp = await this.client.chat.completions.create({
-      model: this.model,
-      messages,
-      tools: ASSISTANT_TOOLS,
-      tool_choice: 'auto',
-      temperature: 0.3,
-      max_tokens: 512
-    })
-
-    const followUpChoice = followUp.choices[0]?.message
-    if (followUpChoice?.tool_calls && followUpChoice.tool_calls.length > 0) {
-      messages.push(followUpChoice)
-      for (const tc of followUpChoice.tool_calls) {
-        const result = await this.executeToolCall(tc.function.name, tc.function.arguments, toolsCtx)
-        messages.push({
-          role: 'tool',
-          tool_call_id: tc.id,
-          content: JSON.stringify(result)
-        })
-      }
-      const finalRes = await this.client.chat.completions.create({
+    for (let round = 0; round < 5; round += 1) {
+      const response = await this.client.chat.completions.create({
         model: this.model,
         messages,
+        tools: ASSISTANT_TOOLS,
+        tool_choice: 'auto',
         temperature: 0.3,
         max_tokens: 512
       })
-      return finalRes.choices[0]?.message?.content?.trim() || 'Done!'
+
+      const choice = response.choices[0]?.message
+      if (!choice) {
+        return 'Sorry, I could not generate a response right now.'
+      }
+
+      if (!choice.tool_calls || choice.tool_calls.length === 0) {
+        return choice.content?.trim() || 'Done!'
+      }
+
+      messages.push(choice)
+
+      for (const toolCall of choice.tool_calls) {
+        const result = await this.executeToolCall(
+          toolCall.function.name,
+          toolCall.function.arguments,
+          toolsCtx
+        )
+        messages.push({
+          role: 'tool',
+          tool_call_id: toolCall.id,
+          content: JSON.stringify(result)
+        })
+      }
     }
 
-    return followUpChoice?.content?.trim() || 'Done!'
+    const finalRes = await this.client.chat.completions.create({
+      model: this.model,
+      messages,
+      temperature: 0.3,
+      max_tokens: 512
+    })
+    return finalRes.choices[0]?.message?.content?.trim() || 'Done!'
   }
 
   private async executeToolCall(

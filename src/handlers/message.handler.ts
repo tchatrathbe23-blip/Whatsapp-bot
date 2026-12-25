@@ -60,7 +60,7 @@ export class MessageHandler {
     }
   ) {}
 
-  async handle(chatId: string, rawText: string): Promise<string | null> {
+  async handle(chatId: string, rawText: string, opts?: { isVoiceNote?: boolean }): Promise<string | null> {
     let text = rawText.trim()
     if (!text) {
       return null
@@ -82,8 +82,8 @@ export class MessageHandler {
       return null
     }
 
-    // In 'mention' mode, only respond when prefixed with botPrefix or a slash command
-    if (this.options.botMode === 'mention') {
+    // In 'mention' mode, only respond when prefixed with botPrefix, a slash command, or a voice note
+    if (this.options.botMode === 'mention' && !opts?.isVoiceNote) {
       const prefixLower = this.options.botPrefix.toLowerCase()
       const isSlash = text.startsWith('/')
       const hasPrefix = text.toLowerCase().startsWith(prefixLower)

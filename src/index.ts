@@ -61,7 +61,7 @@ async function main(): Promise<void> {
 
     if (!inputText) return
 
-    const reply = await messageHandler.handle(chatId, inputText)
+    const reply = await messageHandler.handle(chatId, inputText, { isVoiceNote })
     if (reply !== null) {
       await sendWhatsAppText(chatId, reply)
       if (isVoiceNote) {
