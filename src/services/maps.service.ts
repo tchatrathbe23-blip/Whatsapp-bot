@@ -7,14 +7,29 @@ export interface PlaceResult {
 }
 
 export class MapsService {
-  async findPlaces(query: string, city?: string): Promise<PlaceResult[]> {
+  private readonly userLocations = new Map<string, { lat: number; lon: number }>()
+
+  setUserLocation(chatId: string, lat: number, lon: number): void {
+    this.userLocations.set(chatId, { lat, lon })
+  }
+
+  async findPlaces(query: string, city?: string, chatId?: string): Promise<PlaceResult[]> {
     const cleanQuery = query.trim()
     if (!cleanQuery) {
       throw new Error('Search query is required.')
     }
 
-    const searchText = city?.trim() ? `${cleanQuery}, ${city.trim()}` : cleanQuery
-    const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(searchText)}&format=json&limit=5`
+    const coords = chatId ? this.userLocations.get(chatId) : undefined
+    let url: string
+
+    if (!city?.trim() && coords) {
+      const delta = 0.08
+      const viewbox = `${coords.lon - delta},${coords.lat + delta},${coords.lon + delta},${coords.lat - delta}`
+      url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(cleanQuery)}&format=json&limit=5&viewbox=${viewbox}&bounded=1`
+    } else {
+      const searchText = city?.trim() ? `${cleanQuery}, ${city.trim()}` : cleanQuery
+      url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(searchText)}&format=json&limit=5`
+    }
 
     const res = await fetch(url, {
       headers: {

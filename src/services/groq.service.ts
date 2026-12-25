@@ -19,6 +19,14 @@ export interface ToolExecutionContext {
   saveCaregiver: (name: string, phone: string, relation?: string) => Promise<unknown>
   notifyCaregiver: (message: string, urgent?: boolean) => Promise<unknown>
   findPlaces: (query: string, city?: string) => Promise<unknown>
+  getBookingLinks: (input: {
+    type: 'movie' | 'concert' | 'train' | 'flight'
+    query?: string
+    origin?: string
+    destination?: string
+    city?: string
+    date?: string
+  }) => Promise<unknown>
   requestHuman: (reason?: string) => Promise<unknown>
 }
 
@@ -80,6 +88,15 @@ const notifyCaregiverArgsSchema = z.object({
 const findPlacesArgsSchema = z.object({
   query: z.string().min(1),
   city: z.string().optional()
+})
+
+const bookingLinksArgsSchema = z.object({
+  type: z.enum(['movie', 'concert', 'train', 'flight']),
+  query: z.string().optional(),
+  origin: z.string().optional(),
+  destination: z.string().optional(),
+  city: z.string().optional(),
+  date: z.string().optional()
 })
 
 const ASSISTANT_TOOLS: ChatCompletionTool[] = [
@@ -309,6 +326,25 @@ const ASSISTANT_TOOLS: ChatCompletionTool[] = [
   {
     type: 'function',
     function: {
+      name: 'get_booking_links',
+      description: 'Generate direct pre-filled booking links for BookMyShow (movies/concerts), IRCTC/ConfirmTkt (trains), or Google Flights/Skyscanner (flights).',
+      parameters: {
+        type: 'object',
+        properties: {
+          type: { type: 'string', enum: ['movie', 'concert', 'train', 'flight'] },
+          query: { type: 'string', description: 'Movie or concert name (for movie/concert)' },
+          origin: { type: 'string', description: 'Origin city/station/airport (for train/flight)' },
+          destination: { type: 'string', description: 'Destination city/station/airport (for train/flight)' },
+          city: { type: 'string', description: 'City for BookMyShow (default: mumbai)' },
+          date: { type: 'string', description: 'Optional travel/event date (YYYY-MM-DD)' }
+        },
+        required: ['type']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
       name: 'request_human',
       description: 'Pause AI auto-replies in this chat when the sender wants to talk directly to the human owner.',
       parameters: {
@@ -488,6 +524,10 @@ export class GroqService {
         case 'find_places': {
           const args = findPlacesArgsSchema.parse(parsedJson)
           return await ctx.findPlaces(args.query, args.city)
+        }
+        case 'get_booking_links': {
+          const args = bookingLinksArgsSchema.parse(parsedJson)
+          return await ctx.getBookingLinks(args)
         }
         case 'request_human': {
           const args = requestHumanArgsSchema.parse(parsedJson)

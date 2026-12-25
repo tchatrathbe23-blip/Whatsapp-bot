@@ -195,7 +195,36 @@ export class MessageHandler {
         return this.care.notifyCaregiver(chatId, message, urgent)
       },
       findPlaces: async (query, city) => {
-        return this.maps.findPlaces(query, city)
+        return this.maps.findPlaces(query, city, chatId)
+      },
+      getBookingLinks: async ({ type, query, origin, destination, city, date }) => {
+        if (type === 'movie' || type === 'concert') {
+          const citySlug = (city || 'mumbai').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'mumbai'
+          const bmsCat = type === 'movie' ? 'movies' : 'events'
+          const q = encodeURIComponent((query || '').trim())
+          return {
+            bookMyShowUrl: `https://in.bookmyshow.com/explore/${bmsCat}-${citySlug}${q ? `?q=${q}` : ''}`
+          }
+        }
+        if (type === 'train') {
+          const from = encodeURIComponent((origin || '').trim())
+          const to = encodeURIComponent((destination || '').trim())
+          return {
+            irctcUrl: 'https://www.irctc.co.in/nget/train-search',
+            confirmTktUrl: from && to
+              ? `https://www.confirmtkt.com/rbooking-d/trains/from-${from}-to-${to}`
+              : 'https://www.confirmtkt.com/'
+          }
+        }
+        const from = (origin || '').trim()
+        const to = (destination || '').trim()
+        const q = `Flights from ${from} to ${to}${date ? ` on ${date}` : ''}`
+        return {
+          googleFlightsUrl: `https://www.google.com/travel/flights?q=${encodeURIComponent(q)}`,
+          skyscannerUrl: from && to
+            ? `https://www.skyscanner.co.in/transport/flights/${encodeURIComponent(from.toLowerCase())}/${encodeURIComponent(to.toLowerCase())}/`
+            : 'https://www.skyscanner.co.in/'
+        }
       },
       requestHuman: async (reason) => {
         this.db.setChatAiState(chatId, false, null)
