@@ -19,6 +19,7 @@ export interface ToolExecutionContext {
   saveCaregiver: (name: string, phone: string, relation?: string) => Promise<unknown>
   notifyCaregiver: (message: string, urgent?: boolean) => Promise<unknown>
   findPlaces: (query: string, city?: string) => Promise<unknown>
+  getDistance: (origin: string, destination: string) => Promise<unknown>
   getBookingLinks: (input: {
     type: 'movie' | 'concert' | 'train' | 'flight'
     query?: string
@@ -88,6 +89,11 @@ const notifyCaregiverArgsSchema = z.object({
 const findPlacesArgsSchema = z.object({
   query: z.string().min(1),
   city: z.string().optional()
+})
+
+const getDistanceArgsSchema = z.object({
+  origin: z.string().min(1),
+  destination: z.string().min(1)
 })
 
 const bookingLinksArgsSchema = z.object({
@@ -326,6 +332,21 @@ const ASSISTANT_TOOLS: ChatCompletionTool[] = [
   {
     type: 'function',
     function: {
+      name: 'get_distance',
+      description: 'Calculate the distance in km between two places and return a Google Maps directions link.',
+      parameters: {
+        type: 'object',
+        properties: {
+          origin: { type: 'string', description: 'Starting place or city (e.g. Jalandhar)' },
+          destination: { type: 'string', description: 'Destination place or city (e.g. Chandigarh)' }
+        },
+        required: ['origin', 'destination']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
       name: 'get_booking_links',
       description: 'Generate direct pre-filled booking links for BookMyShow (movies/concerts), IRCTC/ConfirmTkt (trains), or Google Flights/Skyscanner (flights).',
       parameters: {
@@ -389,6 +410,7 @@ export class GroqService {
       'You are a helpful, friendly WhatsApp Assistant.',
       'Users may message or send voice notes in English, Hindi, or Hinglish.',
       'Answer ALL general knowledge questions, facts, advice, translations, and casual conversation directly and helpfully—never refuse or restrict yourself to only tool tasks.',
+      'Even if a voice transcript is a short statement, fragment, or casual remark (not a formal question), always reply naturally and conversationally.',
       `Current UTC time: ${now.toISOString()}.`,
       `Current local time (${this.defaultTimezone}, offset ${offsetStr}): ${localIso}.`,
       'IMPORTANT for reminders: Always output remindAtIso in full ISO-8601 format WITH the local timezone offset (e.g. ' + localIso + '), never omit the offset.',
@@ -503,6 +525,10 @@ export class GroqService {
         case 'find_places': {
           const args = findPlacesArgsSchema.parse(parsedJson)
           return await ctx.findPlaces(args.query, args.city)
+        }
+        case 'get_distance': {
+          const args = getDistanceArgsSchema.parse(parsedJson)
+          return await ctx.getDistance(args.origin, args.destination)
         }
         case 'get_booking_links': {
           const args = bookingLinksArgsSchema.parse(parsedJson)

@@ -197,6 +197,9 @@ export class MessageHandler {
       findPlaces: async (query, city) => {
         return this.maps.findPlaces(query, city, chatId)
       },
+      getDistance: async (origin, destination) => {
+        return this.maps.getDistance(origin, destination)
+      },
       getBookingLinks: async ({ type, query, origin, destination, city, date }) => {
         if (type === 'movie' || type === 'concert') {
           const citySlug = (city || 'mumbai').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'mumbai'

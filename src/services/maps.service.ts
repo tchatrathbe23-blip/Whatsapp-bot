@@ -61,4 +61,43 @@ export class MapsService {
       }
     })
   }
+
+  async getDistance(origin: string, destination: string): Promise<{
+    origin: string
+    destination: string
+    distanceKm: number
+    googleMapsDirectionsUrl: string
+  }> {
+    const [origList, destList] = await Promise.all([
+      this.findPlaces(origin),
+      this.findPlaces(destination)
+    ])
+
+    const a = origList[0]
+    const b = destList[0]
+    if (!a || !b) {
+      throw new Error('Could not locate one or both places.')
+    }
+
+    const toRad = (deg: number) => (deg * Math.PI) / 180
+    const lat1 = Number(a.lat)
+    const lon1 = Number(a.lon)
+    const lat2 = Number(b.lat)
+    const lon2 = Number(b.lon)
+
+    const R = 6371
+    const dLat = toRad(lat2 - lat1)
+    const dLon = toRad(lon2 - lon1)
+    const h =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2
+    const distanceKm = Math.round(2 * R * Math.asin(Math.sqrt(h)) * 10) / 10
+
+    return {
+      origin: a.name,
+      destination: b.name,
+      distanceKm,
+      googleMapsDirectionsUrl: `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}`
+    }
+  }
 }
