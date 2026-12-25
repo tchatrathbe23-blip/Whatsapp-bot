@@ -21,6 +21,7 @@ const envSchema = z.object({
   META_PHONE_NUMBER_ID: z.string().optional(),
   META_VERIFY_TOKEN: z.string().default('whatsapp_verify_token'),
   META_APP_SECRET: z.string().optional(),
+  META_DISPLAY_PHONE_NUMBER: z.string().optional(),
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(15),
   LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal']).default('info')
 })

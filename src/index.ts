@@ -85,7 +85,8 @@ async function main(): Promise<void> {
         accessToken: env.META_ACCESS_TOKEN,
         phoneNumberId: env.META_PHONE_NUMBER_ID,
         verifyToken: env.META_VERIFY_TOKEN,
-        appSecret: env.META_APP_SECRET
+        appSecret: env.META_APP_SECRET,
+        displayPhoneNumber: env.META_DISPLAY_PHONE_NUMBER
       },
       logger,
       handleInbound
