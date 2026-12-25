@@ -3,6 +3,7 @@ import { AppDatabase } from '../db/database'
 import { CareService } from '../services/care.service'
 import { ExpenseService } from '../services/expense.service'
 import type { ToolExecutionContext } from '../services/groq.service'
+import { MapsService } from '../services/maps.service'
 import { NotesService } from '../services/notes.service'
 import { ReminderService } from '../services/reminder.service'
 
@@ -41,6 +42,7 @@ const HELP_TEXT = [
 
 export class MessageHandler {
   private readonly rateWindow = new Map<string, number[]>()
+  private readonly maps = new MapsService()
 
   constructor(
     private readonly db: AppDatabase,
@@ -135,20 +137,10 @@ export class MessageHandler {
     const toolsCtx: ToolExecutionContext = {
       createReminder: async (desc, remindAtIso) => {
         const created = this.reminders.createReminder(chatId, desc, remindAtIso)
-        const start = new Date(created.remindAt)
-        const end = new Date(start.getTime() + 30 * 60_000)
-        const fmt = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z')
-        const calParams = new URLSearchParams({
-          action: 'TEMPLATE',
-          text: created.text,
-          dates: `${fmt(start)}/${fmt(end)}`,
-          details: 'Scheduled via WhatsApp Assistant'
-        })
         return {
           id: created.id,
           text: created.text,
-          formattedTime: this.reminders.formatDate(created.remindAt),
-          googleCalendarUrl: `https://calendar.google.com/calendar/render?${calParams.toString()}`
+          formattedTime: this.reminders.formatDate(created.remindAt)
         }
       },
       listReminders: async () => {
@@ -201,6 +193,9 @@ export class MessageHandler {
       },
       notifyCaregiver: async (message, urgent) => {
         return this.care.notifyCaregiver(chatId, message, urgent)
+      },
+      findPlaces: async (query, city) => {
+        return this.maps.findPlaces(query, city)
       },
       requestHuman: async (reason) => {
         this.db.setChatAiState(chatId, false, null)

@@ -339,7 +339,7 @@ export default function App() {
 
   const wa = status?.whatsapp
   const tabs: Array<{ id: TabId; label: string; icon: typeof Calendar }> = [
-    { id: 'calendar', label: 'Calendar & Reminders', icon: Calendar },
+    { id: 'calendar', label: 'Reminders', icon: Calendar },
     { id: 'care', label: 'Vitals & Caregivers', icon: Activity },
     { id: 'notes', label: 'Notes', icon: StickyNote },
     { id: 'expenses', label: 'Expenses', icon: CreditCard },
@@ -463,9 +463,9 @@ export default function App() {
           <section className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-sm font-semibold">Scheduled Reminders &amp; Calendar</h2>
+                <h2 className="text-sm font-semibold">Scheduled Reminders</h2>
                 <p className="text-xs text-[var(--muted-foreground)]">
-                  Created automatically from WhatsApp messages or voice notes. Export any item to Google Calendar or .ics.
+                  Created automatically from WhatsApp messages or voice notes.
                 </p>
               </div>
               <button
@@ -494,20 +494,6 @@ export default function App() {
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
-                      <a
-                        href={googleCalendarUrl(r)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2.5 py-1 text-xs hover:bg-[var(--muted)]"
-                      >
-                        <Calendar className="h-3 w-3" /> Google Cal
-                      </a>
-                      <a
-                        href={`/api/reminders/${r.id}/ics`}
-                        className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2.5 py-1 text-xs hover:bg-[var(--muted)]"
-                      >
-                        <Download className="h-3 w-3" /> .ics
-                      </a>
                       {r.status === 'pending' && (
                         <button
                           onClick={async () => {

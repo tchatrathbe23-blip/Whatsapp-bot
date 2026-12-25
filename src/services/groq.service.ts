@@ -18,6 +18,7 @@ export interface ToolExecutionContext {
   getVitalsSummary: () => Promise<unknown>
   saveCaregiver: (name: string, phone: string, relation?: string) => Promise<unknown>
   notifyCaregiver: (message: string, urgent?: boolean) => Promise<unknown>
+  findPlaces: (query: string, city?: string) => Promise<unknown>
   requestHuman: (reason?: string) => Promise<unknown>
 }
 
@@ -74,6 +75,11 @@ const saveCaregiverArgsSchema = z.object({
 const notifyCaregiverArgsSchema = z.object({
   message: z.string().min(1),
   urgent: z.boolean().optional()
+})
+
+const findPlacesArgsSchema = z.object({
+  query: z.string().min(1),
+  city: z.string().optional()
 })
 
 const ASSISTANT_TOOLS: ChatCompletionTool[] = [
@@ -288,6 +294,21 @@ const ASSISTANT_TOOLS: ChatCompletionTool[] = [
   {
     type: 'function',
     function: {
+      name: 'find_places',
+      description: 'Find real places, hospitals, pharmacies, restaurants, or addresses using OpenStreetMap and return Google Maps links.',
+      parameters: {
+        type: 'object',
+        properties: {
+          query: { type: 'string', description: 'Place or category to search (e.g. Apollo Hospital, pharmacy, coffee shop)' },
+          city: { type: 'string', description: 'Optional city or area (e.g. Patiala, Mumbai, Delhi)' }
+        },
+        required: ['query']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
       name: 'request_human',
       description: 'Pause AI auto-replies in this chat when the sender wants to talk directly to the human owner.',
       parameters: {
@@ -441,6 +462,10 @@ export class GroqService {
         case 'notify_caregiver': {
           const args = notifyCaregiverArgsSchema.parse(parsedJson)
           return await ctx.notifyCaregiver(args.message, args.urgent)
+        }
+        case 'find_places': {
+          const args = findPlacesArgsSchema.parse(parsedJson)
+          return await ctx.findPlaces(args.query, args.city)
         }
         case 'request_human': {
           const args = requestHumanArgsSchema.parse(parsedJson)
