@@ -33,4 +33,14 @@ export class NotesService {
     }
     return this.db.deleteNote(chatId, noteId)
   }
+
+  updateNote(chatId: string, noteId: number, title?: string, content?: string, tags?: string[]): NoteRecord | null {
+    if (!Number.isInteger(noteId) || noteId <= 0) {
+      throw new Error('Note ID must be a positive integer.')
+    }
+    const cleanTags = tags
+      ? tags.map(t => t.trim().toLowerCase()).filter(Boolean).slice(0, 10).join(', ')
+      : undefined
+    return this.db.updateNote(chatId, noteId, title?.trim(), content?.trim(), cleanTags)
+  }
 }

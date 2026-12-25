@@ -166,6 +166,10 @@ export class MessageHandler {
           tags: n.tags
         }))
       },
+      updateNote: async (noteId, title, content, tags) => {
+        const updated = this.notes.updateNote(chatId, noteId, title, content, tags)
+        return updated ? { updated: true, note: updated } : { updated: false, error: 'Note not found' }
+      },
       deleteNote: async (noteId) => {
         const deleted = this.notes.deleteNote(chatId, noteId)
         return { deleted, noteId }

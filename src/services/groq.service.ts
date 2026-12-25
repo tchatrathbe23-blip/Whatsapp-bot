@@ -11,6 +11,7 @@ export interface ToolExecutionContext {
   cancelReminder: (reminderId: number) => Promise<unknown>
   saveNote: (title: string, content: string, tags?: string[]) => Promise<unknown>
   searchNotes: (query?: string) => Promise<unknown>
+  updateNote: (noteId: number, title?: string, content?: string, tags?: string[]) => Promise<unknown>
   deleteNote: (noteId: number) => Promise<unknown>
   logExpense: (amount: number, category: string, description: string) => Promise<unknown>
   getExpenseSummary: (days?: number) => Promise<unknown>
@@ -52,6 +53,13 @@ const searchNotesArgsSchema = z.object({
 
 const deleteNoteArgsSchema = z.object({
   noteId: z.coerce.number().int().positive()
+})
+
+const updateNoteArgsSchema = z.object({
+  noteId: z.coerce.number().int().positive(),
+  title: z.string().optional(),
+  content: z.string().optional(),
+  tags: z.array(z.string()).optional()
 })
 
 const logExpenseArgsSchema = z.object({
@@ -194,6 +202,23 @@ const ASSISTANT_TOOLS: ChatCompletionTool[] = [
             description: 'Optional search keyword to match against title, content, or tags.'
           }
         }
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'update_note',
+      description: 'Update an existing saved note by its numeric ID (use when the user asks to edit, fix, or change a note).',
+      parameters: {
+        type: 'object',
+        properties: {
+          noteId: { type: 'number', description: 'Numeric ID of the note to update.' },
+          title: { type: 'string', description: 'New title (optional).' },
+          content: { type: 'string', description: 'New content (optional).' },
+          tags: { type: 'array', items: { type: 'string' }, description: 'New tags (optional).' }
+        },
+        required: ['noteId']
       }
     }
   },
@@ -495,6 +520,10 @@ export class GroqService {
         case 'search_notes': {
           const args = searchNotesArgsSchema.parse(parsedJson)
           return await ctx.searchNotes(args.query)
+        }
+        case 'update_note': {
+          const args = updateNoteArgsSchema.parse(parsedJson)
+          return await ctx.updateNote(args.noteId, args.title, args.content, args.tags)
         }
         case 'delete_note': {
           const args = deleteNoteArgsSchema.parse(parsedJson)

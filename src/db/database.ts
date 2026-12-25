@@ -268,6 +268,25 @@ export class AppDatabase {
     return stmt.run(noteId, chatId).changes > 0
   }
 
+  updateNote(chatId: string, noteId: number, title?: string, content?: string, tags?: string): NoteRecord | null {
+    const existing = this.db
+      .prepare('SELECT id, chat_id AS chatId, title, content, tags, created_at AS createdAt FROM notes WHERE id = ? AND chat_id = ?')
+      .get(noteId, chatId) as unknown as NoteRecord | undefined
+    if (!existing) return null
+
+    const nextTitle = title !== undefined ? title : existing.title
+    const nextContent = content !== undefined ? content : existing.content
+    const nextTags = tags !== undefined ? tags : existing.tags
+
+    const stmt = this.db.prepare(`
+      UPDATE notes
+      SET title = ?, content = ?, tags = ?
+      WHERE id = ? AND chat_id = ?
+      RETURNING id, chat_id AS chatId, title, content, tags, created_at AS createdAt
+    `)
+    return stmt.get(nextTitle, nextContent, nextTags, noteId, chatId) as unknown as NoteRecord
+  }
+
   createExpense(chatId: string, amount: number, category: string, description: string): ExpenseRecord {
     const stmt = this.db.prepare(`
       INSERT INTO expenses (chat_id, amount, category, description)
